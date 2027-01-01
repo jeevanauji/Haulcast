@@ -1,0 +1,21 @@
+{
+  "name": "haul",
+  "version": "1.0.0",
+  "description": "Weather and load-aware route comparison",
+  "scripts": {
+    "test": "node --test tests.mjs",
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "esbuild": "^0.28.2",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.98.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
