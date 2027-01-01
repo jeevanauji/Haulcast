@@ -1,4 +1,4 @@
-import os, re, secrets, json
+import os, re, secrets, json, logging
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen, Request
@@ -30,46 +30,23 @@ SERVICES = {
 }
 
 
-@require_GET
-@cache_page(600)
-def api(request, kind):
-    params = request.GET.dict()
-    suffix = params.pop("path", "")
-    if (
-        kind not in SERVICES
-        or len(request.get_full_path()) > 3500
-        or (kind != "route" and suffix)
-        or (kind == "route" and not re.fullmatch(r"[-\d.,]+(;[-\d.,]+){1,2}", suffix))
-    ):
-        return JsonResponse({"error": "Invalid request"}, status=400)
-    try:
-        url = SERVICES[kind] + suffix + "?" + urlencode(params)
-        with urlopen(
-            Request(url, headers={"User-Agent": "Haulcast/1.0 route planner"}),
-            timeout=25,
-        ) as response:
-            payload = json.load(response)
-        return JsonResponse(payload, safe=False)
-    except (OSError, ValueError):
-        return JsonResponse({"error": "Provider unavailable"}, status=502)
+logger = logging.getLogger("haulcast")
+CITY_SEARCH = "https://geocoding-api.open-meteo.com/v1/search"
 
 
-def index(request):
-    return HttpResponse(
-        (ROOT / "index.html")
-        .read_text()
-        .replace(
-            '<div id="root">', '<script>window.django=true</script><div id="root">'
-        )
-    )
+def fetch_json(url, timeout):
+    req = Request(url, headers={"User-Agent": "Haulcast/1.0 route planner"})
+    with urlopen(req, timeout=timeout) as response:
+        return json.load(response)
 
 
-urlpatterns = [path("", index), path("api/<str:kind>", api)]
-application = WhiteNoise(get_wsgi_application(), root=str(ROOT), index_file=False)
-
-
-if __name__ == "__main__":
-    from wsgiref.simple_server import make_server
-
-    print("Running at http://127.0.0.1:8000")
-    make_server("127.0.0.1", 8000, application).serve_forever()
+def backup_city(query):
+    # Match city names only. Never replace a specific street with a city center.
+    name, *qualifiers = [part.strip().casefold() for part in query.split(",")]
+    args = {"name": name, "count": 20, "language": "en", "format": "json"}
+    result = fetch_json(CITY_SEARCH + "?" + urlencode(args), 8)
+    features = []
+    for city in result.get("results", []):
+        if city.get("name", "").casefold() != name:
+            continue
+        if not city.get("feature_code", "").startswith("PPL"):
